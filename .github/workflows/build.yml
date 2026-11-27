@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { dir: "1.21.11", java: 21, gradle: "8.14.3" }
+          - { dir: "1.21.11", java: 21, gradle: "9.6.0" }
           - { dir: "26.3",    java: 25, gradle: "9.6.0" }
     steps:
       - uses: actions/checkout@v4
