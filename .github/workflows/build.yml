@@ -29,27 +29,31 @@ jobs:
         with:
           name: TitaniumCore-${{ matrix.dir }}
           path: src/${{ matrix.dir }}/build/libs/*.jar
-      - name: Dump Minecraft class list (26.3 only)
+      - name: Dump Minecraft classes and bytecode (26.3 only)
         if: matrix.dir == '26.3'
         continue-on-error: true
         run: |
-          mkdir -p inspect
+          mkdir -p inspect2
           JAR=""
-          for j in $(find "$HOME/.gradle" "$GITHUB_WORKSPACE" -name "*.jar" -size +5M 2>/dev/null); do
+          for j in $(find "$HOME/.gradle" -name "*.jar" -size +5M 2>/dev/null); do
             if unzip -l "$j" 2>/dev/null | grep -q "net/minecraft/client/Minecraft.class"; then JAR="$j"; break; fi
           done
-          echo "JAR=$JAR" > inspect/info.txt
+          echo "JAR=$JAR" > inspect2/info.txt
           if [ -n "$JAR" ]; then
-            unzip -l "$JAR" | awk '{print $4}' | grep -E '\.class$' | grep -v '\$' > inspect/all-classes.txt
-            grep -E 'ToastManager|ChestLidController|IntegratedServer|LevelLoadingScreen|ServerStatusPinger|PerlinNoise|ImprovedNoise|PanoramaRenderer|/ParticleEngine|/GameRenderer|/EntityRenderer|/Minecraft|/LevelRenderer|/Gui\.class|/Entity\.class|BlockEntityRenderer\.class|ChestRenderer|LevelStorageSource|/PauseScreen|/GenericMessageScreen|ServerData|JoinMultiplayer|ServerSelectionList' inspect/all-classes.txt > inspect/selected.txt
+            unzip -l "$JAR" | awk '{print $4}' | grep -E '\.class$' | grep -v '\$' > inspect2/all-classes.txt
+            grep -E '/RedStoneWireBlock|/ObserverBlock|/ComparatorBlock|/DiodeBlock|/PistonBaseBlock|/PistonMovingBlockEntity|/HopperBlock\.|/HopperBlockEntity|/LevelLoadTracker|/ServerLevel\.|/ChunkMap\.|/ServerChunkCache|/ClientPacketListener|/Connection\.|/WorldOpenFlows|/WorldSelectionList|/CreateWorldScreen|/SelectWorldScreen|/ServerList\.|/ThreadedLevelLightEngine|/LightEngine\.|/NoiseChunk|/ImprovedNoise|/GradientNoise|/BlendedNoise|/LevelRenderer|/ClientLevel\.|/LevelChunk\.|/Mob\.|/PathNavigation|/PathFinder|/Level\.' inspect2/all-classes.txt > inspect2/selected.txt
             while read f; do
               n=$(echo "$f" | sed 's|/|.|g; s|\.class$||')
               echo "=== $n"
               javap -p -cp "$JAR" "$n" 2>&1
-            done < inspect/selected.txt > inspect/classes.txt
+            done < inspect2/selected.txt > inspect2/classes2.txt
+            dumpm() { javap -p -c -cp "$JAR" "$1" 2>&1 | awk -v re="$2" '$0 ~ /^  [^ ].*\(/ {p = ($0 ~ re)} p'; }
+            { echo "##### Minecraft"; dumpm net.minecraft.client.Minecraft 'disconnect|clearClientLevel|disconnectFromWorld'; \
+              echo "##### MinecraftServer"; dumpm net.minecraft.server.MinecraftServer 'halt|isShutdown|stopServer'; \
+              echo "##### IntegratedServer"; dumpm net.minecraft.client.server.IntegratedServer 'halt|stopServer'; } > inspect2/bytecode.txt
           fi
       - uses: actions/upload-artifact@v4
         if: matrix.dir == '26.3'
         with:
-          name: mc-api-26.3
-          path: inspect/
+          name: mc-api2-26.3
+          path: inspect2/
