@@ -28,4 +28,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: TitaniumCore-${{ matrix.dir }}
-          path: src/${{ matrix.dir }}/build/libs/*.jar
+          path: src/${{ matrix.dir }}/build/libs/*.ja
