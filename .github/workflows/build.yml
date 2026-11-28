@@ -1,1 +1,55 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
 
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { dir: "1.21.11",     java: 21, gradle: "9.6.0" }
+          - { dir: "26.3",        java: 25, gradle: "9.6.0" }
+          - { dir: "26.3-render", java: 25, gradle: "9.6.0" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        run: unzip -q titaniumcore-src.zip -d src
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ matrix.gradle }}
+      - name: Build
+        working-directory: src/${{ matrix.dir }}
+        run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TitaniumCore-${{ matrix.dir }}
+          path: src/${{ matrix.dir }}/build/libs/*.jar
+      - name: Dump Minecraft class list (26.3 only)
+        if: matrix.dir == '26.3'
+        continue-on-error: true
+        run: |
+          mkdir -p inspect
+          JAR=""
+          for j in $(find "$HOME/.gradle" "$GITHUB_WORKSPACE" -name "*.jar" -size +5M 2>/dev/null); do
+            if unzip -l "$j" 2>/dev/null | grep -q "net/minecraft/client/Minecraft.class"; then JAR="$j"; break; fi
+          done
+          echo "JAR=$JAR" > inspect/info.txt
+          if [ -n "$JAR" ]; then
+            unzip -l "$JAR" | awk '{print $4}' | grep -E '\.class$' | grep -v '\$' > inspect/all-classes.txt
+            grep -E 'ToastManager|ChestLidController|IntegratedServer|LevelLoadingScreen|ServerStatusPinger|PerlinNoise|ImprovedNoise|PanoramaRenderer|/ParticleEngine|/GameRenderer|/EntityRenderer|/Minecraft|/LevelRenderer|/Gui\.class|/Entity\.class|BlockEntityRenderer\.class|ChestRenderer|LevelStorageSource|/PauseScreen|/GenericMessageScreen|ServerData|JoinMultiplayer|ServerSelectionList' inspect/all-classes.txt > inspect/selected.txt
+            while read f; do
+              n=$(echo "$f" | sed 's|/|.|g; s|\.class$||')
+              echo "=== $n"
+              javap -p -cp "$JAR" "$n" 2>&1
+            done < inspect/selected.txt > inspect/classes.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        if: matrix.dir == '26.3'
+        with:
+          name: mc-api-26.3
+          path: inspect/
